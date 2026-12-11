@@ -343,7 +343,8 @@ function animate(now) {
       moveX /= inputLength;
       moveZ /= inputLength;
     }
-    player.position.x += moveX * moveSpeed * dt;
+    // The camera looks toward +Z from behind, so screen-right is world -X.
+    player.position.x -= moveX * moveSpeed * dt;
     player.position.z += moveZ * moveSpeed * dt;
     player.position.x = THREE.MathUtils.clamp(player.position.x, -8.25, 8.25);
     player.position.z = THREE.MathUtils.clamp(player.position.z, startZ - 2, finishZ + 2);
