@@ -1,111 +1,304 @@
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8" />
-  <title>3D Mini Game - Mobile Joystick</title>
-  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#071018" />
+    <meta name="description" content="障害物を避けてゴールを目指す、ブラウザで遊べる3Dミニゲーム。" />
+    <title>CUBE RUN — 3D mini game</title>
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
-    }
-  }
-  </script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js"
+        }
+      }
+    </script>
 
-  <style>
-    html,body { height:100%; margin:0; background:#000; font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial; }
-    #canvas { display:block; width:100vw; height:100vh; }
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+        --ink: #eef6ff;
+        --muted: #91a4b7;
+        --cyan: #55e4ee;
+        --panel: rgba(9, 19, 29, .84);
+        --line: rgba(186, 220, 242, .16);
+      }
 
-    /* UI コンテナ */
-    #mobile-controls {
-      position: fixed;
-      inset: auto 0 20px 0;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      padding: 0 16px;
-      pointer-events: auto;
-      z-index: 9999;
-      box-sizing: border-box;
-    }
+      * { box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #071018; }
+      body { color: var(--ink); }
+      button { font: inherit; }
+      #canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
 
-    /* スティック領域（左） */
-    #stick-area {
-      width: 140px;
-      height: 140px;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.04);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      touch-action: none;
-      -webkit-tap-highlight-color: transparent;
-    }
+      .topbar {
+        position: fixed;
+        z-index: 2;
+        top: max(20px, env(safe-area-inset-top));
+        left: max(22px, env(safe-area-inset-left));
+        right: max(22px, env(safe-area-inset-right));
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        pointer-events: none;
+      }
+      .brand { display: grid; gap: 4px; text-shadow: 0 2px 16px #000; }
+      .brand-name { font-size: 13px; font-weight: 900; letter-spacing: .24em; }
+      .brand-note { color: #a9bac9; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; }
+      .hud { display: flex; gap: 10px; }
+      .hud-card {
+        min-width: 94px;
+        padding: 9px 13px 10px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(6, 14, 22, .66);
+        backdrop-filter: blur(12px);
+        text-align: right;
+      }
+      .hud-label { display: block; margin-bottom: 2px; color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: .16em; }
+      .hud-value { font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 800; }
+      .progress-wrap {
+        position: fixed;
+        z-index: 2;
+        top: 82px;
+        left: 50%;
+        width: min(360px, 42vw);
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+      .progress-label { display: flex; justify-content: space-between; margin-bottom: 7px; color: #c5d5e2; font-size: 9px; font-weight: 800; letter-spacing: .17em; text-shadow: 0 1px 8px #000; }
+      .progress-track { height: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; background: rgba(4, 11, 17, .65); }
+      #progress-fill { width: 0%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #43b7f4, #69f3cf); box-shadow: 0 0 12px #57dcef; transition: width .12s linear; }
 
-    #stick-base {
-      width: 100px;
-      height: 100px;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.06);
-      position: relative;
-    }
+      .overlay {
+        position: fixed;
+        z-index: 4;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: radial-gradient(ellipse at center, rgba(3, 9, 15, .12) 0%, rgba(3, 9, 15, .56) 100%);
+        transition: opacity .2s ease, visibility .2s ease;
+      }
+      .overlay[hidden] { display: none; }
+      .panel {
+        width: min(510px, 100%);
+        padding: clamp(24px, 5vw, 42px);
+        border: 1px solid rgba(181, 219, 243, .2);
+        border-radius: 22px;
+        background: var(--panel);
+        box-shadow: 0 24px 90px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.05);
+        backdrop-filter: blur(18px);
+        text-align: center;
+      }
+      .eyebrow { margin: 0 0 12px; color: var(--cyan); font-size: 10px; font-weight: 900; letter-spacing: .24em; }
+      h1, h2 { margin: 0; font-size: clamp(34px, 8vw, 54px); line-height: .98; letter-spacing: -.055em; }
+      .panel-copy { max-width: 360px; margin: 16px auto 23px; color: #adbecb; font-size: 14px; line-height: 1.8; }
+      .primary {
+        min-width: 200px;
+        min-height: 52px;
+        padding: 0 25px;
+        border: 0;
+        border-radius: 13px;
+        background: linear-gradient(110deg, #54d8f4, #72f0c4);
+        color: #07131a;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 950;
+        letter-spacing: .12em;
+        box-shadow: 0 7px 28px rgba(70, 214, 227, .22);
+        transition: transform .15s ease, filter .15s ease;
+      }
+      .primary:hover { transform: translateY(-2px); filter: brightness(1.08); }
+      .primary:active { transform: translateY(0); }
+      .primary:focus-visible, .icon-button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+      .control-guide {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+        margin-top: 25px;
+        text-align: left;
+      }
+      .guide-item { display: flex; align-items: center; gap: 9px; min-height: 39px; color: #bccbd7; font-size: 11px; }
+      .key {
+        display: inline-grid;
+        min-width: 30px;
+        height: 27px;
+        place-items: center;
+        padding: 0 7px;
+        border: 1px solid rgba(205, 226, 239, .22);
+        border-radius: 7px;
+        background: rgba(255,255,255,.07);
+        color: #f4faff;
+        font-size: 10px;
+        font-weight: 850;
+        white-space: nowrap;
+      }
+      .hint { margin: 18px 0 0; color: #75899a; font-size: 10px; letter-spacing: .02em; }
+      #result-time { color: var(--cyan); font-variant-numeric: tabular-nums; }
 
-    #stick-knob {
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.22);
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%,-50%);
-      transition: background .08s;
-      touch-action: none;
-    }
+      .pause-button {
+        position: fixed;
+        z-index: 3;
+        top: max(22px, env(safe-area-inset-top));
+        left: 50%;
+        min-width: 84px;
+        height: 34px;
+        transform: translateX(-50%);
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: rgba(6, 14, 22, .66);
+        color: #d4e1ea;
+        cursor: pointer;
+        font-size: 9px;
+        font-weight: 850;
+        letter-spacing: .16em;
+        backdrop-filter: blur(12px);
+      }
+      .pause-button[hidden] { display: none; }
 
-    /* ジャンプボタン（右） */
-    #jump-area {
-      width: 120px;
-      height: 120px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      touch-action: none;
-    }
+      #mobile-controls {
+        position: fixed;
+        z-index: 3;
+        inset: auto max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+        display: none;
+        align-items: flex-end;
+        justify-content: space-between;
+        pointer-events: none;
+      }
+      #stick-area, #jump-btn { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
+      #stick-area {
+        display: grid;
+        width: 136px;
+        height: 136px;
+        place-items: center;
+        border: 1px solid rgba(207, 238, 255, .12);
+        border-radius: 50%;
+        background: rgba(7, 18, 29, .34);
+        backdrop-filter: blur(5px);
+      }
+      #stick-base { position: relative; width: 102px; height: 102px; border: 1px solid rgba(211, 239, 255, .14); border-radius: 50%; background: rgba(255,255,255,.045); }
+      #stick-base::before, #stick-base::after { position: absolute; content: ""; background: rgba(211, 239, 255, .13); }
+      #stick-base::before { top: 50%; left: 12px; right: 12px; height: 1px; }
+      #stick-base::after { top: 12px; bottom: 12px; left: 50%; width: 1px; }
+      #stick-knob { position: absolute; top: 50%; left: 50%; width: 46px; height: 46px; transform: translate(-50%, -50%); border: 1px solid rgba(226, 250, 255, .55); border-radius: 50%; background: rgba(91, 210, 232, .68); box-shadow: 0 3px 20px rgba(52, 201, 223, .25); }
+      #jump-btn { width: 88px; height: 88px; border: 1px solid rgba(240, 252, 255, .55); border-radius: 50%; background: rgba(239, 248, 255, .17); color: #fff; font-size: 11px; font-weight: 950; letter-spacing: .08em; backdrop-filter: blur(6px); }
+      #jump-btn:active { background: rgba(91, 210, 232, .52); }
 
-    #jump-btn {
-      width: 100px;
-      height: 100px;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.18);
-      color: #fff;
-      font-weight: 700;
-      font-size: 16px;
-      border: none;
-      -webkit-tap-highlight-color: transparent;
-    }
+      #toast {
+        position: fixed;
+        z-index: 3;
+        top: 22%;
+        left: 50%;
+        transform: translate(-50%, -8px);
+        padding: 10px 16px;
+        border: 1px solid rgba(255, 255, 255, .19);
+        border-radius: 10px;
+        background: rgba(10, 18, 26, .82);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 850;
+        letter-spacing: .08em;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .15s ease, transform .15s ease;
+      }
+      #toast.visible { transform: translate(-50%, 0); opacity: 1; }
 
-    #jump-btn:active { background: rgba(255,255,255,0.36); }
-  </style>
-</head>
-<body>
-  <canvas id="canvas"></canvas>
+      @media (pointer: coarse), (max-width: 760px) {
+        #mobile-controls { display: flex; }
+        .brand-note { display: none; }
+        .progress-wrap { top: 78px; width: min(260px, 50vw); }
+        .hud { gap: 6px; }
+        .hud-card { min-width: 72px; padding: 8px 9px; }
+        .hud-value { font-size: 14px; }
+        .control-guide { gap: 5px; }
+      }
+      @media (max-width: 430px) {
+        .topbar { top: max(14px, env(safe-area-inset-top)); left: 14px; right: 14px; }
+        .brand-name { font-size: 11px; }
+        .hud-label { font-size: 8px; }
+        .hud-card { min-width: 62px; padding: 7px; }
+        .pause-button { top: auto; bottom: max(166px, calc(env(safe-area-inset-bottom) + 152px)); }
+        #stick-area { width: 118px; height: 118px; }
+        #stick-base { width: 90px; height: 90px; }
+        #stick-knob { width: 42px; height: 42px; }
+        #jump-btn { width: 76px; height: 76px; }
+        .panel { padding: 25px 20px; }
+        .panel-copy { font-size: 12px; }
+        .guide-item { font-size: 10px; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas" aria-label="CUBE RUN 3Dゲーム画面"></canvas>
 
-  <!-- モバイルUI：左スティック、右ジャンプ -->
-  <div id="mobile-controls" aria-hidden="false">
-    <div id="stick-area" aria-label="move stick">
-      <div id="stick-base">
-        <div id="stick-knob"></div>
+    <header class="topbar" aria-label="ゲーム情報">
+      <div class="brand">
+        <span class="brand-name">CUBE RUN</span>
+        <span class="brand-note">A tiny 3D obstacle course</span>
       </div>
+      <div class="hud" aria-live="polite">
+        <div class="hud-card"><span class="hud-label">TIME</span><span id="timer" class="hud-value">00:00</span></div>
+        <div class="hud-card"><span class="hud-label">DISTANCE</span><span id="distance" class="hud-value">0 m</span></div>
+      </div>
+    </header>
+
+    <div class="progress-wrap" aria-label="ゴールまでの進行状況">
+      <div class="progress-label"><span>START</span><span>FINISH</span></div>
+      <div class="progress-track"><div id="progress-fill"></div></div>
     </div>
 
-    <div id="jump-area">
-      <button id="jump-btn" aria-label="jump">JUMP</button>
-    </div>
-  </div>
+    <button id="pause-button" class="pause-button" type="button" aria-label="ゲームを一時停止">PAUSE</button>
+    <div id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="main.js"></script>
-</body>
+    <section id="start-overlay" class="overlay" aria-labelledby="game-title">
+      <div class="panel">
+        <p class="eyebrow">READY WHEN YOU ARE</p>
+        <h1 id="game-title">RUN THE<br />COURSE.</h1>
+        <p class="panel-copy">赤いブロックを避けるか、ジャンプで飛び越えてゴールへ。ぶつかるとスタートに戻ります。</p>
+        <button id="start-button" class="primary" type="button">ゲームスタート</button>
+        <div class="control-guide" aria-label="操作方法">
+          <div class="guide-item"><span class="key">W A S D</span><span>移動</span></div>
+          <div class="guide-item"><span class="key">SPACE</span><span>ジャンプ</span></div>
+          <div class="guide-item"><span class="key">↑ ↓ ← →</span><span>移動</span></div>
+          <div class="guide-item"><span class="key">ESC</span><span>一時停止</span></div>
+        </div>
+        <p class="hint">スマホは左スティックで移動、右ボタンでジャンプ</p>
+      </div>
+    </section>
+
+    <section id="pause-overlay" class="overlay" aria-labelledby="pause-title" hidden>
+      <div class="panel">
+        <p class="eyebrow">TAKE YOUR TIME</p>
+        <h2 id="pause-title">PAUSED</h2>
+        <p class="panel-copy">準備ができたらコースに戻ろう。</p>
+        <button id="resume-button" class="primary" type="button">つづける</button>
+        <p class="hint">ESCキーでも再開できます</p>
+      </div>
+    </section>
+
+    <section id="finish-overlay" class="overlay" aria-labelledby="finish-title" hidden>
+      <div class="panel">
+        <p class="eyebrow">COURSE COMPLETE</p>
+        <h2 id="finish-title">YOU MADE IT!</h2>
+        <p class="panel-copy">ゴール到達タイム <strong id="result-time">00:00</strong></p>
+        <button id="restart-button" class="primary" type="button">もう一度遊ぶ</button>
+      </div>
+    </section>
+
+    <div id="mobile-controls" aria-label="タッチ操作">
+      <div id="stick-area" aria-label="移動スティック">
+        <div id="stick-base"><div id="stick-knob"></div></div>
+      </div>
+      <button id="jump-btn" type="button" aria-label="ジャンプ">JUMP</button>
+    </div>
+
+    <script type="module" src="main.js"></script>
+  </body>
 </html>
